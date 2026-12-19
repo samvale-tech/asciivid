@@ -8,10 +8,17 @@ os.system("")
 WIDTH = 80
 HEIGHT = 24
 RAMP = " .:-=+*#%@"
+BACKGROUND = "none"
 
 
-def color_text(r, g, b, text):
-    return f"\x1b[48;2;0;0;0m\x1b[38;2;{r};{g};{b}m{text}\x1b[0m"
+def color_text(r, g, b, text, background="black"):
+    if background == "color":
+        bg = f"\x1b[48;2;{r // 4};{g // 4};{b // 4}m"
+    elif background == "none":
+        bg = ""
+    else:
+        bg = "\x1b[48;2;0;0;0m"
+    return f"{bg}\x1b[38;2;{r};{g};{b}m{text}\x1b[0m"
 
 
 with tempfile.TemporaryDirectory(prefix="asciivid_") as workdir:
@@ -36,5 +43,5 @@ with tempfile.TemporaryDirectory(prefix="asciivid_") as workdir:
             r, g, b = data[i], data[i + 1], data[i + 2]
             brightness = (r * 299 + g * 587 + b * 114) // 1000
             char = RAMP[brightness * (len(RAMP) - 1) // 255]
-            print(color_text(r, g, b, char), end="")
+            print(color_text(r, g, b, char, BACKGROUND), end="")
         print()
