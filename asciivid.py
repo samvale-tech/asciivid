@@ -7,6 +7,7 @@ os.system("")
 
 WIDTH = 80
 HEIGHT = 24
+RAMP = " .:-=+*#%@"
 
 
 def color_text(r, g, b, text):
@@ -33,5 +34,7 @@ with tempfile.TemporaryDirectory(prefix="asciivid_") as workdir:
         for x in range(WIDTH):
             i = (y * WIDTH + x) * 3
             r, g, b = data[i], data[i + 1], data[i + 2]
-            print(color_text(r, g, b, "@"), end="")
+            brightness = (r * 299 + g * 587 + b * 114) // 1000
+            char = RAMP[brightness * (len(RAMP) - 1) // 255]
+            print(color_text(r, g, b, char), end="")
         print()
