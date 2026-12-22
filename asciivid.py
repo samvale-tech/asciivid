@@ -24,6 +24,7 @@ def color_text(r, g, b, text, background="black"):
         bg = "\x1b[48;2;0;0;0m"
     return f"{bg}\x1b[38;2;{r};{g};{b}m{text}\x1b[0m"
 
+
 def render_frame(data):
     lines = []
     for y in range(HEIGHT):
@@ -38,14 +39,35 @@ def render_frame(data):
     return "\n".join(lines)
 
 
+def download_video(url, folder):
+    command = [
+        "yt-dlp", "--no-playlist",
+        "--remote-components", "ejs:github",
+        "-f", "bv*[height<=480]+ba/b[height<=480]/b",
+        "-o", str(folder / "video.%(ext)s"),
+        url,
+    ]
+    result = subprocess.run(command)
+    if result.returncode != 0:
+        sys.exit("Download failed. Check the link and your yt-dlp setup.")
+    files = list(folder.glob("video.*"))
+    return files[0]
+
+
+if len(sys.argv) < 2:
+    sys.exit('Usage: python3 asciivid.py "<youtube-url>"')
+url = sys.argv[1]
+
+
 with tempfile.TemporaryDirectory(prefix="asciivid_") as workdir:
     workdir = Path(workdir)
-    print("Working directory:", workdir)
+    video_path = download_video(url, workdir)
     
     command = [
-        "ffmpeg", "-v", "error",
-        "-f", "lavfi", "-i", f"testsrc=size={WIDTH}x{HEIGHT}:rate={FPS}",
-        "-frames:v", str(FPS * 5),
+        "ffmpeg", "-v", "error", "-nostdin",
+        "-i", str(video_path),
+        "-an",
+        "-vf", f"scale={WIDTH}:{HEIGHT},fps={FPS}",
         "-f", "rawvideo", "-pix_fmt", "rgb24",
         "-",
     ]
