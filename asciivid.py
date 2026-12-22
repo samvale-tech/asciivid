@@ -11,6 +11,7 @@ MAX_WIDTH = 80
 MAX_HEIGHT = 24
 FPS = 10
 CELL_ASPECT = 2.0
+AUDIO_DELAY = 0.0
 RAMP = " .:-=+*#%@"
 BACKGROUND = "color"
 
@@ -100,7 +101,19 @@ with tempfile.TemporaryDirectory(prefix="asciivid_") as workdir:
     ]
     process = subprocess.Popen(command,stdout=subprocess.PIPE)
 
-    start = time.perf_counter()
+    audio_command = [
+        "ffplay", "-nodisp", "-vn", "-autoexit",
+        "-loglevel", "quiet",
+        str(video_path),
+    ]
+    audio = subprocess.Popen(
+        audio_command,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+    start = time.perf_counter() + AUDIO_DELAY
     frame_number = 0
     try:
         sys.stdout.write("\x1b[2J\x1b[?25l")
@@ -108,13 +121,16 @@ with tempfile.TemporaryDirectory(prefix="asciivid_") as workdir:
             data = process.stdout.read(frame_size)
             if len(data) < frame_size:
                 break
-            sys.stdout.write("\x1b[H" + render_frame(data, width, height))
-            sys.stdout.flush()
+            due = start + frame_number / FPS
+            now = time.perf_counter()
             frame_number += 1
-            deadline = start + frame_number / FPS
-            wait = deadline - time.perf_counter()
-            if wait > 0:
-                time.sleep(wait)
+            if now - due > 1 / FPS:
+                continue
+            if due > now:
+                time.sleep(due - now)
+            sys.stdout.write("\x1b[H" + render_frame (data, width, height))
+            sys.stdout.flush()
     finally:
         sys.stdout.write("\x1b[0m\x1b[?25h\n")
         process.kill()
+        audio.kill()
