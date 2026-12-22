@@ -7,13 +7,12 @@ from pathlib import Path
 
 os.system("")
 
-WIDTH = 80
-HEIGHT = 24
+MAX_WIDTH = 80
+MAX_HEIGHT = 24
 FPS = 10
 CELL_ASPECT = 2.0
-FRAME_SIZE = WIDTH * HEIGHT * 3
 RAMP = " .:-=+*#%@"
-BACKGROUND = "black"
+BACKGROUND = "color"
 
 
 def color_text(r, g, b, text, background="black"):
@@ -26,12 +25,12 @@ def color_text(r, g, b, text, background="black"):
     return f"{bg}\x1b[38;2;{r};{g};{b}m{text}\x1b[0m"
 
 
-def render_frame(data):
+def render_frame(data, width, height):
     lines = []
-    for y in range(HEIGHT):
+    for y in range(height):
         row = []
-        for x in range(WIDTH):
-            i = (y * WIDTH + x) * 3
+        for x in range(width):
+            i = (y * width + x) * 3
             r, g, b = data[i], data[i + 1], data[i + 2]
             brightness = (r * 299 + g * 587 + b * 114) // 1000
             char = RAMP[brightness * (len(RAMP) - 1) // 255]
@@ -55,6 +54,30 @@ def download_video(url, folder):
     return files[0]
 
 
+def probe_size(path):
+    command = [
+        "ffprobe", "-v", "error",
+        "-select_streams", "v:0",
+        "-show_entries", "stream=width,height",
+        "-of", "csv=p=0",
+        str(path),
+    ]
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode != 0 or "," not in result.stdout:
+        sys.exit(f"Could not read the video size.\n{result.stderr}")
+    w, h = result.stdout.strip().split(",")
+    return int(w), int(h)
+
+
+def fit_size(src_w, src_h):
+    width = MAX_WIDTH
+    height = round(width * src_h / (src_w * CELL_ASPECT))
+    if height > MAX_HEIGHT:
+        height = MAX_HEIGHT
+        width = round(height * CELL_ASPECT * src_w / src_h)
+    return max(width, 1), max(height, 1)
+
+
 if len(sys.argv) < 2:
     sys.exit('Usage: python3 asciivid.py "<youtube-url>"')
 url = sys.argv[1]
@@ -63,17 +86,15 @@ url = sys.argv[1]
 with tempfile.TemporaryDirectory(prefix="asciivid_") as workdir:
     workdir = Path(workdir)
     video_path = download_video(url, workdir)
+    src_w, src_h = probe_size(video_path)
+    width, height = fit_size(src_w, src_h)
+    frame_size = width * height * 3
     
     command = [
         "ffmpeg", "-v", "error", "-nostdin",
         "-i", str(video_path),
         "-an",
-        "-vf", (
-            f"scale=iw:ih/{CELL_ASPECT},"
-            f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=decrease,"
-            f"pad={WIDTH}:{HEIGHT}:(ow-iw)/2:(oh-ih)/2:black,"
-            f"fps={FPS}"
-        ),
+        "-vf", f"scale={width}:{height},fps={FPS}",
         "-f", "rawvideo", "-pix_fmt", "rgb24",
         "-",
     ]
@@ -84,10 +105,10 @@ with tempfile.TemporaryDirectory(prefix="asciivid_") as workdir:
     try:
         sys.stdout.write("\x1b[2J\x1b[?25l")
         while True:
-            data = process.stdout.read(FRAME_SIZE)
-            if len(data) < FRAME_SIZE:
+            data = process.stdout.read(frame_size)
+            if len(data) < frame_size:
                 break
-            sys.stdout.write("\x1b[H" + render_frame(data))
+            sys.stdout.write("\x1b[H" + render_frame(data, width, height))
             sys.stdout.flush()
             frame_number += 1
             deadline = start + frame_number / FPS
