@@ -10,6 +10,7 @@ os.system("")
 WIDTH = 80
 HEIGHT = 24
 FPS = 10
+CELL_ASPECT = 2.0
 FRAME_SIZE = WIDTH * HEIGHT * 3
 RAMP = " .:-=+*#%@"
 BACKGROUND = "black"
@@ -67,7 +68,12 @@ with tempfile.TemporaryDirectory(prefix="asciivid_") as workdir:
         "ffmpeg", "-v", "error", "-nostdin",
         "-i", str(video_path),
         "-an",
-        "-vf", f"scale={WIDTH}:{HEIGHT},fps={FPS}",
+        "-vf", (
+            f"scale=iw:ih/{CELL_ASPECT},"
+            f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=decrease,"
+            f"pad={WIDTH}:{HEIGHT}:(ow-iw)/2:(oh-ih)/2:black,"
+            f"fps={FPS}"
+        ),
         "-f", "rawvideo", "-pix_fmt", "rgb24",
         "-",
     ]
