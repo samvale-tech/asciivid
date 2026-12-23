@@ -3,12 +3,11 @@ import subprocess
 import sys
 import tempfile
 import time
+import shutil
 from pathlib import Path
 
 os.system("")
 
-MAX_WIDTH = 80
-MAX_HEIGHT = 24
 FPS = 10
 CELL_ASPECT = 2.0
 AUDIO_DELAY = 0.0
@@ -26,7 +25,7 @@ def color_text(r, g, b, text, background="black"):
     return f"{bg}\x1b[38;2;{r};{g};{b}m{text}\x1b[0m"
 
 
-def render_frame(data, width, height):
+def render_frame(data, width, height, pad_left):
     lines = []
     for y in range(height):
         row = []
@@ -36,7 +35,7 @@ def render_frame(data, width, height):
             brightness = (r * 299 + g * 587 + b * 114) // 1000
             char = RAMP[brightness * (len(RAMP) - 1) // 255]
             row.append(color_text(r, g, b, char, BACKGROUND))
-        lines.append("".join(row))
+        lines.append(" " * pad_left + "".join(row))
     return "\n".join(lines)
 
 
@@ -70,11 +69,11 @@ def probe_size(path):
     return int(w), int(h)
 
 
-def fit_size(src_w, src_h):
-    width = MAX_WIDTH
+def fit_size(src_w, src_h, max_w, max_h):
+    width = max_w
     height = round(width * src_h / (src_w * CELL_ASPECT))
-    if height > MAX_HEIGHT:
-        height = MAX_HEIGHT
+    if height > max_h:
+        height = max_h
         width = round(height * CELL_ASPECT * src_w / src_h)
     return max(width, 1), max(height, 1)
 
@@ -87,8 +86,12 @@ url = sys.argv[1]
 with tempfile.TemporaryDirectory(prefix="asciivid_") as workdir:
     workdir = Path(workdir)
     video_path = download_video(url, workdir)
+
     src_w, src_h = probe_size(video_path)
-    width, height = fit_size(src_w, src_h)
+    cols, rows = shutil.get_terminal_size()
+    width, height = fit_size(src_w, src_h, cols, rows - 1)
+    pad_left = (cols - width) // 2
+    pad_top = (rows - 1 - height) // 2
     frame_size = width * height * 3
     
     command = [
@@ -128,7 +131,10 @@ with tempfile.TemporaryDirectory(prefix="asciivid_") as workdir:
                 continue
             if due > now:
                 time.sleep(due - now)
-            sys.stdout.write("\x1b[H" + render_frame (data, width, height))
+            sys.stdout.write(
+                f"\x1b[{pad_top + 1};1H"
+                + render_frame(data, width, height, pad_left)
+            )
             sys.stdout.flush()
     finally:
         sys.stdout.write("\x1b[0m\x1b[?25h\n")
