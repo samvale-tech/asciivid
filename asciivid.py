@@ -11,6 +11,13 @@ os.system("")
 
 CELL_ASPECT = 2.0
 RAMP = " .:-=+*#%@"
+REQUIRED_TOOLS = {
+    "yt-dlp": "downloads the video",
+    "ffmpeg": "decodes the video",
+    "ffprobe": "reads the video size",
+    "ffplay": "plays the audio",
+    "deno": "lets yt-dlp solve YouTube's JavaScript checks",
+}
 
 
 def color_text(r, g, b, text, background="black"):
@@ -76,6 +83,26 @@ def fit_size(src_w, src_h, max_w, max_h):
     return max(width, 1), max(height, 1)
 
 
+def install_hint():
+    if sys.platform == "win32":
+        return "Try: winget install Gyan.FFmpeg yt-dlp.yt-dlp DenoLand.Deno"
+    if sys.platform == "darwin":
+        return "Try: brew install ffmpeg yt-dlp deno"
+    return "Install them with your package manager"
+
+
+def check_tools():
+    missing = [name for name in REQUIRED_TOOLS if shutil.which(name) is None]
+    if not missing:
+        return
+    lines = ["Missing required tools:"]
+    for name in missing:
+        lines.append(f" - {name}: {REQUIRED_TOOLS[name]}")
+    lines.append("")
+    lines.append(install_hint())
+    sys.exit("\n".join(lines))
+
+
 class HelpFormatter(argparse.HelpFormatter):
     def add_usage(self, usage, actions, groups, prefix=None):
         if prefix is None:
@@ -120,6 +147,7 @@ def parse_args():
 
 
 args = parse_args()
+check_tools()
 url = args.url
 fps = args.fps
 
