@@ -102,8 +102,8 @@ def parse_args():
         help="Cell background: color (dimmed pixel color), black (solid black) or none (terminal default)",
     )
     options.add_argument(
-        "--fps", type=int, default=10, metavar="{fps}",
-        help="Frames per second to draw (default: 10)",
+        "--fps", type=int, default=30, metavar="{fps}",
+        help="Frames per second to draw (default: 30)",
     )
     options.add_argument(
         "--audio-delay", type=float, default=0.0, metavar="{audio-delay}",
