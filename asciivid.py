@@ -1,3 +1,4 @@
+import argparse
 import os
 import subprocess
 import sys
@@ -8,11 +9,8 @@ from pathlib import Path
 
 os.system("")
 
-FPS = 10
 CELL_ASPECT = 2.0
-AUDIO_DELAY = 0.0
 RAMP = " .:-=+*#%@"
-BACKGROUND = "color"
 
 
 def color_text(r, g, b, text, background="black"):
@@ -25,7 +23,7 @@ def color_text(r, g, b, text, background="black"):
     return f"{bg}\x1b[38;2;{r};{g};{b}m{text}\x1b[0m"
 
 
-def render_frame(data, width, height, pad_left):
+def render_frame(data, width, height, pad_left, background):
     lines = []
     for y in range(height):
         row = []
@@ -34,7 +32,7 @@ def render_frame(data, width, height, pad_left):
             r, g, b = data[i], data[i + 1], data[i + 2]
             brightness = (r * 299 + g * 587 + b * 114) // 1000
             char = RAMP[brightness * (len(RAMP) - 1) // 255]
-            row.append(color_text(r, g, b, char, BACKGROUND))
+            row.append(color_text(r, g, b, char, background))
         lines.append(" " * pad_left + "".join(row))
     return "\n".join(lines)
 
@@ -78,9 +76,52 @@ def fit_size(src_w, src_h, max_w, max_h):
     return max(width, 1), max(height, 1)
 
 
-if len(sys.argv) < 2:
-    sys.exit('Usage: python3 asciivid.py "<youtube-url>"')
-url = sys.argv[1]
+class HelpFormatter(argparse.HelpFormatter):
+    def add_usage(self, usage, actions, groups, prefix=None):
+        if prefix is None:
+            prefix = "Usage: "
+        super().add_usage(usage, actions, groups, prefix)
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Play a YouTube video as color ASCII art with audio in the terminal.",
+        formatter_class=HelpFormatter,
+        add_help=False,
+    )
+
+    options = parser.add_argument_group("Options")
+    options.add_argument(
+        "-h", "--help", action="help",
+        help="Show this help message and exit"
+    )
+    options.add_argument(
+        "--background",
+        choices=["color", "black", "none"],
+        default="color",
+        help="Cell background: color (dimmed pixel color), black (solid black) or none (terminal default)",
+    )
+    options.add_argument(
+        "--fps", type=int, default=10, metavar="{fps}",
+        help="Frames per second to draw (default: 10)",
+    )
+    options.add_argument(
+        "--audio-delay", type=float, default=0.0, metavar="{audio-delay}",
+        help="The delay of the audio (default: 0.0)",
+    )
+    
+    video = parser.add_argument_group("Video")
+    video.add_argument("url", help="The YouTube link (put it in quotes)")
+
+    args = parser.parse_args()
+    if args.fps < 1:
+        parser.error("--fps must be at least 1")
+    return args
+
+
+args = parse_args()
+url = args.url
+fps = args.fps
 
 
 with tempfile.TemporaryDirectory(prefix="asciivid_") as workdir:
@@ -98,7 +139,7 @@ with tempfile.TemporaryDirectory(prefix="asciivid_") as workdir:
         "ffmpeg", "-v", "error", "-nostdin",
         "-i", str(video_path),
         "-an",
-        "-vf", f"scale={width}:{height},fps={FPS}",
+        "-vf", f"scale={width}:{height},fps={fps}",
         "-f", "rawvideo", "-pix_fmt", "rgb24",
         "-",
     ]
@@ -116,7 +157,7 @@ with tempfile.TemporaryDirectory(prefix="asciivid_") as workdir:
         stderr=subprocess.DEVNULL,
     )
 
-    start = time.perf_counter() + AUDIO_DELAY
+    start = time.perf_counter() + args.audio_delay
     frame_number = 0
     try:
         sys.stdout.write("\x1b[2J\x1b[?25l")
@@ -124,16 +165,16 @@ with tempfile.TemporaryDirectory(prefix="asciivid_") as workdir:
             data = process.stdout.read(frame_size)
             if len(data) < frame_size:
                 break
-            due = start + frame_number / FPS
+            due = start + frame_number / fps
             now = time.perf_counter()
             frame_number += 1
-            if now - due > 1 / FPS:
+            if now - due > 1 / fps:
                 continue
             if due > now:
                 time.sleep(due - now)
             sys.stdout.write(
                 f"\x1b[{pad_top + 1};1H"
-                + render_frame(data, width, height, pad_left)
+                + render_frame(data, width, height, pad_left, args.background)
             )
             sys.stdout.flush()
     finally:
