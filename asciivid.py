@@ -17,7 +17,7 @@ REQUIRED_TOOLS = {
     "ffprobe": "reads the video size",
     "ffplay": "plays the audio",
     "deno": "lets yt-dlp solve YouTube's JavaScript checks",
-}
+}<
 
 
 def color_text(r, g, b, text, background="black"):
@@ -205,7 +205,11 @@ with tempfile.TemporaryDirectory(prefix="asciivid_") as workdir:
                 + render_frame(data, width, height, pad_left, args.background)
             )
             sys.stdout.flush()
+    except KeyboardInterrupt:
+        pass
     finally:
         sys.stdout.write("\x1b[0m\x1b[?25h\n")
         process.kill()
         audio.kill()
+        process.wait()
+        audio.wait()
